@@ -105,6 +105,11 @@ namespace p2
 	uint32_t fn_addr__frustum_set_planes = 0u;
 	uint32_t fn_addr__frustum_cull_box = 0u;
 	uint32_t fn_addr__cm_point_leaf_num = 0u;
+	uint32_t hk_addr__build_msurface_vertices = 0u;
+	uint32_t hk_addr__draw_painted_surfaces = 0u;
+	uint32_t fn_addr__draw_painted_surfaces = 0u;
+	uint32_t hk_addr__draw_painted_bmodel = 0u;
+	uint32_t hk_addr__draw_painted_bmodel_array = 0u;
 
 	// - client
 	uint32_t hk_addr__cviewrenderer_renderview = 0u;
@@ -131,11 +136,26 @@ namespace p2
 	uint32_t fn_addr__get_bone_transform = 0u;
 	uint32_t fn_addr__lookup_bone = 0u;
 	uint32_t fn_addr__get_model_ptr = 0u;
+	uint32_t nop_addr__areaportal_window_draw = 0u;
+	uint32_t hk_addr__prop_portal_client_think = 0u;
+	uint32_t hk_addr__spritecard_rope_vertex = 0u;
+	uint32_t hk_addr__spritecard_rope_normal = 0u;
+	uint32_t hk_addr__spritecard_rope_normal_cache = 0u;
+	uint32_t hk_addr__spritecard_trail = 0u;
+	uint32_t hk_addr__rope_draw_render_cache = 0u;
+	uint32_t hk_addr__spritecard_render = 0u;
 
 	// - shaderapidx9
 	uint32_t nop_addr__cshadermgr_set_pixel_shader = 0u;
+	uint32_t hk_addr__mesh_renderpass_pre_draw = 0u;
+	uint32_t hk_addr__mesh_renderpass_post_draw = 0u;
+	uint32_t hk_addr__mesh_renderpass_instances = 0u;
 
 	// - studiorender
+	uint32_t hk_addr__studio_software_process_mesh = 0u;
+	uint32_t hk_addr__studio_restore_mesh = 0u;
+	uint32_t hk_addr__studio_render_final = 0u;
+	uint32_t hk_addr__studio_draw_points = 0u;
 
 
 	// -------------------------------------------
@@ -156,9 +176,12 @@ namespace p2
 		} total_pattern_count++;
 
 	// init any adresses here
-	void init_game_addresses()
+	bool init_game_addresses()
 	{
-		const bool use_pattern = !common::flags::has_flag("no_pattern") && IS_LATEST_BUILD;
+		constexpr bool use_pattern = IS_LATEST_BUILD;
+		if (use_pattern && common::flags::has_flag("no_pattern")) {
+			common::log("P2", "Ignoring -no_pattern for Steam builds. Mod hooks require verified addresses.", common::LOG_TYPE::LOG_TYPE_WARN, true);
+		}
 		const bool validate_patterns = common::flags::has_flag("validate_patterns");
 
 		if (use_pattern) {
@@ -221,6 +244,13 @@ namespace p2
 		PATTERN_OFFSET_SIMPLE_CAST(ENGINE_MOD, CClientState__IsPaused, CClientState__IsPaused_t, "80 B9 ? ? ? ? ? 75 ? 80 3D", 0, USE_OFFSET(0xAB850, 0xAB140));
 
 		// - engine - asm
+		PATTERN_OFFSET_SIMPLE(ENGINE_MOD, hk_addr__draw_painted_bmodel_array, "CF 89 75 BC 89 75 C0 FF D0 8B 4D BC 3B CE 74 15 8B 11 8B 42", 4, USE_OFFSET(0x6FC27, 0x6F737));
+		PATTERN_OFFSET_SIMPLE(ENGINE_MOD, hk_addr__draw_painted_bmodel, "57 6A FF FF D2 8B 8D A0 FE FF FF 89 BD BC FD FF FF 3B CF 74", 0, USE_OFFSET(0x7271C, 0x7231C));
+		PATTERN_OFFSET_SIMPLE(ENGINE_MOD, hk_addr__draw_painted_surfaces, "E8 ? ? ? ? 8B 45 FC 8B 4D F8 40 83 C4 08 89 45 FC 3B 81", 0, USE_OFFSET(0xE95BD, 0xE8C7D));
+		if (hk_addr__draw_painted_surfaces) {
+			fn_addr__draw_painted_surfaces = utils::mem::resolve_relative_call_address(hk_addr__draw_painted_surfaces);
+		}
+		PATTERN_OFFSET_SIMPLE(ENGINE_MOD, hk_addr__build_msurface_vertices, "F3 0F 11 40 04 A1 ? ? ? ? 8B 90 84 00 00 00 8B CB 2B 48", 0, USE_OFFSET(0xF7D16, 0xF7193));
 		PATTERN_OFFSET_SIMPLE(ENGINE_MOD, hk_addr__on_map_load, "8D 4F ? 33 D2", 0, USE_OFFSET(0xFD8FC, 0xFCD5C));
 		PATTERN_OFFSET_SIMPLE(ENGINE_MOD, hk_addr__on_host_disconnect, "8B EC 83 EC ? 53 8B 5D ? 57 BF", 0, USE_OFFSET(0x19A3E1, 0x197DF1));
 		PATTERN_OFFSET_SIMPLE(ENGINE_MOD, hk_addr__on_host_change_level, "68 ? ? ? ? 8D 8D ? ? ? ? 56 51 E8 ? ? ? ? 83 C4 ? 83 3D", 0, USE_OFFSET(0x19620D, 0x193C6D));
@@ -235,7 +265,7 @@ namespace p2
 			hk_addr__while_recursive_world_node_force_retn = USE_OFFSET(utils::mem::resolve_relative_jump_address(hk_addr__while_recursive_world_node + 18u, 2u, 1u), ENGINE_BASE + 0xE690B); found_pattern_count++;
 		} total_pattern_count++;
 
-		PATTERN_OFFSET_SIMPLE(ENGINE_MOD, mod_addr__while_recursive_world_node_01, "7C ? 53 E8 ? ? ? ? 83 C4 ? 84 C0 0F 85", 0, USE_OFFSET(0xE7258, 0xE68F8));
+		PATTERN_OFFSET_SIMPLE(ENGINE_MOD, mod_addr__while_recursive_world_node_01, "7C ? 53 E8 ? ? ? ? 83 C4 04 84 C0 0F 85 ? ? ? ? 83 3B 00", 0, USE_OFFSET(0xE7258, 0xE68F8));
 		PATTERN_OFFSET_SIMPLE(ENGINE_MOD, nop_addr__while_recursive_world_node_02, "74 ? ? ? F7 C1 ? ? ? ? 75", 0, USE_OFFSET(0xE7323, 0xE69C3));
 		PATTERN_OFFSET_SIMPLE(ENGINE_MOD, mod_addr__while_recursive_world_node_03, "75 ? 8B D1 C1 EA", 0, USE_OFFSET(0xE732D, 0xE69CD));
 		PATTERN_OFFSET_SIMPLE(ENGINE_MOD, nop_addr__draw_leaf, "0F 87 ? ? ? ? 8B D1", 0, USE_OFFSET(0xE6F23, 0xE65C3));
@@ -304,6 +334,14 @@ namespace p2
 		PATTERN_OFFSET_SIMPLE_CAST(CLIENT_MOD, CViewRender__ViewDrawScene, CViewRender__ViewDrawScene_t, "55 8B EC 51 A1 ? ? ? ? 53 56 57 8B F9 8B 48", 0, USE_OFFSET(0x1EDFA0, 0x1E84E0));
 
 		// - client - asm
+		PATTERN_OFFSET_SIMPLE(CLIENT_MOD, hk_addr__spritecard_render, "8B 8D 58 FE FF FF 8B 11 8B 52 50 8D 85 A4 FD FF FF 50 8B 85 7C FE FF FF 50 8B 85 48 FF FF FF 50 FF D2 33 DB 89 9D 74 FE FF FF 89 9D 78 FE FF FF 89 9D 44 FF FF FF 89 9D 3C FF FF FF C7 85 E4 FE FF FF FF FF FF FF 89 9D 58 FE FF FF 39 5D 08 0F 84 BD FD FF", 0, USE_OFFSET(0x6222D0, 0x619BA0));
+		PATTERN_OFFSET_SIMPLE(CLIENT_MOD, hk_addr__rope_draw_render_cache, "8B 85 00 FE FF FF 0F AF C1 01 85 B8 FE FF FF 8B 85 10 FE FF", 0, USE_OFFSET(0xBD043, 0xB9613));
+		PATTERN_OFFSET_SIMPLE(CLIENT_MOD, hk_addr__spritecard_trail, "8B 8D D8 FE FF FF 0F AF C6 01 45 80 0F AF CE 01 4D 88 8B 8D", 0, USE_OFFSET(0x62281E, 0x61A0EE));
+		PATTERN_OFFSET_SIMPLE(CLIENT_MOD, hk_addr__spritecard_rope_normal_cache, "44 FF FF FF 83 C2 03 89 70 04 C1 E1 10 0B CA 8B 55 DC 89 48 08 8B 45 C4 83 C0 02 01 87 A8 01 00 00 8B 8F A8 01 00 00 83 C2 06 3B 8F A4 01 00 00 7E 06 89 8F A4 01 00 00 8B 8F F4 00 00 00 0F AF C8 01 8F AC", 56, USE_OFFSET(0x6218B1, 0x619181));
+		PATTERN_OFFSET_SIMPLE(CLIENT_MOD, hk_addr__spritecard_rope_normal, "58 FF FF FF 83 C2 03 89 70 04 C1 E1 10 0B CA 8B 55 DC 89 48 08 8B 45 C4 83 C0 02 01 87 A8 01 00 00 8B 8F A8 01 00 00 83 C2 06 3B 8F A4 01 00 00 7E 06 89 8F A4 01 00 00 8B 8F F4 00 00 00 0F AF C8 01 8F AC", 56, USE_OFFSET(0x6202BE, 0x617B8E));
+		PATTERN_OFFSET_SIMPLE(CLIENT_MOD, hk_addr__spritecard_rope_vertex, "45 D8 83 C0 02 01 87 A8 01 00 00 8B 8F A8 01 00 00 83 C2 06 3B 8F A4 01 00 00 7E 06 89 8F A4 01 00 00 8B 8F F4 00 00 00", 34, USE_OFFSET(0x61ECF2, 0x6165C2));
+		PATTERN_OFFSET_SIMPLE(CLIENT_MOD, hk_addr__prop_portal_client_think, "F3 0F 11 8E 0C 35 00 00 5E C3 CC CC CC", 8, USE_OFFSET(0x28613A, 0x28000A));
+		PATTERN_OFFSET_SIMPLE(CLIENT_MOD, nop_addr__areaportal_window_draw, "75 09 33 C0 5F 8B E5 5D C2 08 00 8B 07 8B 50 20 FF D2 85 C0", 0, USE_OFFSET(0xA164E, 0x9DE9E));
 		PATTERN_OFFSET_SIMPLE(CLIENT_MOD, hk_addr__cviewrenderer_renderview, "C7 45 ? ? ? ? ? 0F 85 ? ? ? ? 68", 0, USE_OFFSET(0x1F2885, 0x1ECDC5));
 		PATTERN_OFFSET_SIMPLE(CLIENT_MOD, hk_addr__cviewrenderer_drawonemonitor, "8B 5D ? 6A ? 6A ? 6A ? 6A", 0, USE_OFFSET(0x1EEDB4, 0x1E92F4));
 		PATTERN_OFFSET_SIMPLE(CLIENT_MOD, mod_addr__clientleafsystem_extract_culled_renderables, "74 ? FF 4B ? EB ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? ? 66 8B 4F ? 66 89 4E ? 8A 57 ? 88 56 ? 0F B6 47 ? 32 46 ? 8B 55 ? 24 ? 30 46 ? 8A 46 ? 8A 4F ? 32 C8 80 E1 ? 32 C8 8B 45 ? 88 4E ? ? ? ? 40 89 45 ? 83 C6 ? 8B 45 ? 40 83 C7 ? 89 45 ? 3B 45 ? 0F 8C ? ? ? ? 8B 45", 0, USE_OFFSET(0xE20F5, 0xDE4D5));
@@ -355,6 +393,9 @@ namespace p2
 		
 
 		// - shaderapidx9 - asm
+		PATTERN_OFFSET_SIMPLE(RENDERER_MOD, hk_addr__mesh_renderpass_instances, "50 8B 02 FF D0 8B 4D FC 8B 96 48 01 00 00 50 6A 00 6A 00 51 57 FF D2 8B", 0, USE_OFFSET(0xA9FA, 0xA56A));
+		PATTERN_OFFSET_SIMPLE(RENDERER_MOD, hk_addr__mesh_renderpass_post_draw, "8B 4E 50 51 50 FF D2 8B 7D 08 EB 1C 8B 0D ? ? ? ? 8B 11", 0, USE_OFFSET(0xB285, 0xADF5));
+		PATTERN_OFFSET_SIMPLE(RENDERER_MOD, hk_addr__mesh_renderpass_pre_draw, "8B 4E 4C 85 C9 0F 84 D3 00 00 00 83 F9 0A 0F 84 CA 00 00 00", 0, USE_OFFSET(0xB1B3, 0xAD23));
 		PATTERN_OFFSET_SIMPLE(RENDERER_MOD, nop_addr__cshadermgr_set_pixel_shader, "FF 15 ? ? ? ? 83 C4 ? 5F 5E 5B 8B E5 5D C2 ? ? 8B 4B", 0, USE_OFFSET(0x2B244, 0x2AAB4));
 
 		// --------------------------
@@ -365,6 +406,10 @@ namespace p2
 		//
 
 		// - studiorender - asm
+		PATTERN_OFFSET_SIMPLE(STUDIORENDER_MOD, hk_addr__studio_draw_points, "8B 87 B8 00 00 00 83 3C D0 00 8D 04 D0 89 45 E8 0F 84 9B 00", 0, USE_OFFSET(0x10C3C, 0x10ADC));
+		PATTERN_OFFSET_SIMPLE(STUDIORENDER_MOD, hk_addr__studio_render_final, "5F 5E 8B E5 5D C2 28 00 CC 55 8B EC 83 EC 08 53 56 8B 75 0C", 0, USE_OFFSET(0x10DB7, 0x10C57));
+		PATTERN_OFFSET_SIMPLE(STUDIORENDER_MOD, hk_addr__studio_restore_mesh, "88 A8 01 00 00 8B 88 A8 01 00 00 5F 89 88 A4 01 00 00 5E 8B E5 5D 8B E3 5B C3 CC CC CC 53 8B DC", 22, USE_OFFSET(0xA933, 0xA7D3));
+		PATTERN_OFFSET_SIMPLE(STUDIORENDER_MOD, hk_addr__studio_software_process_mesh, "0F 57 C9 56 8B 31 F3 0F 11 45 D0 F3 0F 11 4D D4 F3 0F 11 4D", 0, USE_OFFSET(0xA6E7, 0xA587));
 
 
 #pragma endregion
@@ -377,16 +422,20 @@ namespace p2
 			else
 			{
 				common::log("P2", std::format("Only found '{:d}' out of '{:d}' Patterns.", found_pattern_count, total_pattern_count), common::LOG_TYPE::LOG_TYPE_ERROR, true);
-				common::log("P2", ">> Please create an issue on GitHub and attach this console log and information about your game (version, platform etc.)", common::LOG_TYPE::LOG_TYPE_STATUS, true);
+				common::log("P2", "Compatibility Mod initialization stopped before installing game hooks.", common::LOG_TYPE::LOG_TYPE_ERROR, true);
+				return false;
 			}
 		}
+		return true;
 	}
 
 #undef PATTERN_OFFSET_SIMPLE
 
 	void main()
 	{
-		init_game_addresses();
+		if (!init_game_addresses()) {
+			return;
+		}
 
 		// init remix api
 		common::remix_api::initialize(nullptr, nullptr, []

@@ -147,132 +147,107 @@ namespace utils
 				return module_info.handle + inactive_offset + offset;
 			}
 
-			if (!module_info.handle) {
-				throw std::runtime_error("No base address for module: " + module_info.name);
+			const auto* base = reinterpret_cast<const BYTE*>(module_info.handle);
+			if (!base || module_info.size < sizeof(IMAGE_DOS_HEADER)) {
+				return 0;
+			}
+			const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
+			if (dos->e_magic != IMAGE_DOS_SIGNATURE || dos->e_lfanew < 0
+				|| static_cast<size_t>(dos->e_lfanew) + sizeof(IMAGE_NT_HEADERS) > module_info.size) {
+				return 0;
+			}
+			const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + dos->e_lfanew);
+			if (nt->Signature != IMAGE_NT_SIGNATURE) {
+				return 0;
 			}
 
-			if (!module_info.size) {
-				throw std::runtime_error("No size for module: " + module_info.name);
-			}
-
-			uint8_t* base = (uint8_t*)module_info.handle;
-
-			static std::unordered_map<std::string_view, std::pair<std::vector<uint8_t>, std::vector<bool>>> pattern_cache;
-			auto& [pattern_bytes, mask] = pattern_cache[signature];
-
-			if (pattern_bytes.empty())
+			std::vector<int> pattern;
+			constexpr std::string_view hex = "0123456789ABCDEF";
+			for (size_t i = 0; i < signature.size();)
 			{
-				auto hex_to_byte = [](char h1, char h2) -> uint8_t
-					{
-						auto to_nibble = [](char c) -> uint8_t
-							{
-								if (c >= '0' && c <= '9') return c - '0';
-								if (c >= 'A' && c <= 'F') return c - 'A' + 10;
-								if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-								return 0;
-							};
-						return (to_nibble(h1) << 4) | to_nibble(h2);
-					};
-
-				for (size_t i = 0; i < signature.length();)
-				{
-					if (signature[i] == ' ')
-					{
-						++i;
-						continue;
-					}
-
-					if (signature[i] == '?')
-					{
-						pattern_bytes.push_back(0);
-						mask.push_back(true);
-						++i;
-
-						if (i < signature.length() && signature[i] == '?') {
-							++i;
-						}
-					}
-					else
-					{
-						if (i + 1 < signature.length())
-						{
-							pattern_bytes.push_back(hex_to_byte(signature[i], signature[i + 1]));
-							mask.push_back(false);
-							i += 2;
-						}
-						else {
-							throw std::runtime_error("Malformed signature");
-						}
-					}
+				if (signature[i] == ' ') {
+					++i;
+					continue;
 				}
+				if (signature[i] == '?') {
+					pattern.push_back(-1);
+					++i;
+					if (i < signature.size() && signature[i] == '?') {
+						++i;
+					}
+					continue;
+				}
+				if (i + 1 >= signature.size()) {
+					return 0;
+				}
+				const auto high = hex.find(static_cast<char>(std::toupper(static_cast<unsigned char>(signature[i]))));
+				const auto low = hex.find(static_cast<char>(std::toupper(static_cast<unsigned char>(signature[i + 1]))));
+				if (high == std::string_view::npos || low == std::string_view::npos) {
+					return 0;
+				}
+				pattern.push_back(static_cast<int>(high * 16 + low));
+				i += 2;
 			}
 
-			const size_t pattern_length = pattern_bytes.size();
-			if (pattern_length == 0 || pattern_length != mask.size()) {
-				throw std::runtime_error("Invalid pattern length");
+			const auto first = std::ranges::find_if(pattern, [](int byte) { return byte >= 0; });
+			if (first == pattern.end()) {
+				return 0;
 			}
+			const auto anchor = static_cast<size_t>(first - pattern.begin());
 
-			// linear scan with memcmp for non-wildcard bytes
-			size_t first_non_wildcard = 0;
-			while (first_non_wildcard < pattern_length && mask[first_non_wildcard]) {
-				++first_non_wildcard;
-			}
-
-			for (size_t i = 0; i <= module_info.size - pattern_length; ++i)
+			DWORD match = 0;
+			const auto* section = IMAGE_FIRST_SECTION(nt);
+			for (WORD s = 0; s < nt->FileHeader.NumberOfSections; ++s)
 			{
-				if (first_non_wildcard < pattern_length && base[i + first_non_wildcard] != pattern_bytes[first_non_wildcard]) {
+				const auto& entry = section[s];
+				if (!(entry.Characteristics & IMAGE_SCN_MEM_EXECUTE) || entry.VirtualAddress >= module_info.size) {
+					continue;
+				}
+				const auto size = std::min(entry.Misc.VirtualSize, module_info.size - entry.VirtualAddress);
+				if (size < pattern.size()) {
 					continue;
 				}
 
-				bool found = true;
-				if (first_non_wildcard < pattern_length)
+				const BYTE* cursor = base + entry.VirtualAddress + anchor;
+				const BYTE* end = cursor + size - pattern.size() + 1;
+				while (cursor < end)
 				{
-					for (size_t j = 0; j < pattern_length; ++j)
-					{
-						if (!mask[j] && base[i + j] != pattern_bytes[j])
-						{
-							found = false;
-							break;
-						}
+					const auto* hit = static_cast<const BYTE*>(std::memchr(cursor, *first, end - cursor));
+					if (!hit) {
+						break;
 					}
+					cursor = hit + 1;
+					const auto* candidate = hit - anchor;
+					if (!std::equal(pattern.begin(), pattern.end(), candidate, [](int expected, BYTE actual) {
+						return expected < 0 || expected == actual;
+					})) {
+						continue;
+					}
+					if (match) {
+						common::log("Hook", std::format("{}: Ambiguous signature for {}", module_info.name, description),
+							common::LOG_TYPE::LOG_TYPE_ERROR, true);
+						return 0;
+					}
+					match = reinterpret_cast<DWORD>(candidate) + offset;
 				}
-				else {
-					found = memcmp(base + i, pattern_bytes.data(), pattern_length) == 0;
-				}
+			}
 
-				if (found)
-				{
-					static bool validate_patterns = common::flags::has_flag("validate_patterns");
-					const auto place = reinterpret_cast<DWORD>(base + i + offset);
-					{
-#if DEBUG
-						if (description) {
-							log("Hook", std::format("Found pattern @ (0x{:X}) ({})", place, description), common::LOG_TYPE::LOG_TYPE_DEFAULT, false);
-						} else {
-							log("Hook", std::format("Found pattern @ (0x{:X})", place), common::LOG_TYPE::LOG_TYPE_DEFAULT, false);
-						}
+			if (!match) {
+				common::log("Hook", std::format("{}: Could not find pattern '{}' ({})", module_info.name, signature, description),
+					common::LOG_TYPE::LOG_TYPE_ERROR, true);
+				return 0;
+			}
+
+			const auto rva = match - module_info.handle;
+#ifdef DEBUG
+			common::log("Hook", std::format("{}: Found {} at +0x{:X}", module_info.name, description, rva));
 #endif
-
-						if (validate_patterns)
-						{
-							if (place == module_info.handle + inactive_offset + offset) {
-								log("Hook", std::format("> Pattern offset validated!", place), common::LOG_TYPE::LOG_TYPE_GREEN, true);
-							} else {
-								log("Hook", std::format("> Pattern offset invalid!", place), common::LOG_TYPE::LOG_TYPE_ERROR, true);
-							}
-						}
-					}
-					return place;
-				}
+			if (common::flags::has_flag("validate_patterns")) {
+				common::log("Hook", std::format("{}: {} at +0x{:X} (reference +0x{:X})", module_info.name, description, rva, inactive_offset + offset));
 			}
-
-			if (description) {
-				log("Hook", std::format("Could not find pattern '{}' ({})", signature, description), common::LOG_TYPE::LOG_TYPE_ERROR, true);
-			} else {
-				log("Hook", std::format("Could not find pattern '{}'", signature), common::LOG_TYPE::LOG_TYPE_ERROR, true);
-			}
-			return 0;
+			return match;
 		}
+
 #pragma optimize("", on)
 
 

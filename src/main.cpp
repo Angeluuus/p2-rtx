@@ -96,13 +96,14 @@ namespace p2
 			Beep(523, 100);
 		}
 
-		get_module_handle_and_size(game::shaderapidx9_module, "shaderapidx9.dll", T);
-		get_module_handle_and_size(game::studiorender_module, "studiorender.dll", T);
-		// get_module_handle_and_size(game::materialsystem_module, "materialsystem.dll", T);
-		get_module_handle_and_size(game::engine_module, "engine.dll", T);
-		get_module_handle_and_size(game::client_module, "client.dll", T);
-		get_module_handle_and_size(game::server_module, "server.dll", T);
-		get_module_handle_and_size(game::vstdlib_module, "vstdlib.dll", T);
+		if (get_module_handle_and_size(game::shaderapidx9_module, "shaderapidx9.dll", T)
+			|| get_module_handle_and_size(game::studiorender_module, "studiorender.dll", T)
+			|| get_module_handle_and_size(game::engine_module, "engine.dll", T)
+			|| get_module_handle_and_size(game::client_module, "client.dll", T)
+			|| get_module_handle_and_size(game::server_module, "server.dll", T)
+			|| get_module_handle_and_size(game::vstdlib_module, "vstdlib.dll", T)) {
+			return TRUE;
+		}
 
 		// wait a little ..
 		Sleep(1u);

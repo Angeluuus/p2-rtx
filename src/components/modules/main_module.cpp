@@ -2189,9 +2189,9 @@ namespace components
 		utils::hook::set<BYTE>(p2::mod_addr__while_recursive_world_node_01, 0x7E);
 
 		// ^ :: while( ... !R_CullNode) - wrapper function to impl. additional culling control (force areas/leafs + use frustum culling when needed)
-		utils::hook(ENGINE_BASE + USE_OFFSET(0xE725B, 0xE68FB), r_cullnode_stub, HOOK_JUMP).install()->quick(); // 0125
-		HOOK_RETN_PLACE(r_cullnode_cull_retn, ENGINE_BASE + USE_OFFSET(0xE73A2, 0xE6A42)); // 0125
-		HOOK_RETN_PLACE(r_cullnode_skip_retn, ENGINE_BASE + USE_OFFSET(0xE726B, 0xE690B)); // 0125
+		HOOK_RETN_PLACE(r_cullnode_cull_retn, p2::hk_addr__while_recursive_world_node_og_retn);
+		HOOK_RETN_PLACE(r_cullnode_skip_retn, p2::hk_addr__while_recursive_world_node_force_retn);
+		utils::hook(p2::mod_addr__while_recursive_world_node_01 + 3u, r_cullnode_stub, HOOK_JUMP).install()->quick();
 
 		// ^ :: backface check -> je to jl
 		utils::hook::nop(p2::nop_addr__while_recursive_world_node_02, 2); // okay - draws a little more but not so heavy on perf.
@@ -2287,8 +2287,10 @@ namespace components
 
 		// C_Prop_Portal::CreateAttachedParticles :: disable outer portal particle fx (on high shader/effect settings) (broken anyway)
 		utils::hook::nop(p2::nop_addr__cpropportal_create_attached_particles, 2);
-		utils::hook::nop(p2::nop_addr__cpropportal_create_attached_particles + 11u + 5u, 1);
-		utils::hook::set<DWORD>(USE_OFFSET(p2::nop_addr__cpropportal_create_attached_particles + 11u, CLIENT_BASE + 0x281FB8), 0x00015CE9); // 0F85 5B01 0000 to E9 5C 01 00 00 + 1 nop
+		const auto particle_branch = p2::nop_addr__cpropportal_create_attached_particles + 11u;
+		const auto particle_target = utils::mem::resolve_relative_jump_address(particle_branch, 6u, 2u);
+		utils::hook(particle_branch, particle_target, HOOK_JUMP).install()->quick();
+		utils::hook::nop(particle_branch + 5u, 1);
 
 		// C_BeamSpotLight::ClientThink :: disable spotlight billboards
 		/*utils::hook::nop(CLIENT_BASE + USE_OFFSET(0x0, 0x937A9), 2);

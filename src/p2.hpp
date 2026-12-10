@@ -109,6 +109,11 @@ namespace p2
 	extern uint32_t fn_addr__frustum_set_planes;
 	extern uint32_t fn_addr__frustum_cull_box;
 	extern uint32_t fn_addr__cm_point_leaf_num;
+	extern uint32_t hk_addr__build_msurface_vertices;
+	extern uint32_t hk_addr__draw_painted_surfaces;
+	extern uint32_t fn_addr__draw_painted_surfaces;
+	extern uint32_t hk_addr__draw_painted_bmodel;
+	extern uint32_t hk_addr__draw_painted_bmodel_array;
 
 	// - client
 	extern uint32_t hk_addr__cviewrenderer_renderview;
@@ -135,11 +140,26 @@ namespace p2
 	extern uint32_t fn_addr__get_bone_transform;
 	extern uint32_t fn_addr__lookup_bone;
 	extern uint32_t fn_addr__get_model_ptr;
+	extern uint32_t nop_addr__areaportal_window_draw;
+	extern uint32_t hk_addr__prop_portal_client_think;
+	extern uint32_t hk_addr__spritecard_rope_vertex;
+	extern uint32_t hk_addr__spritecard_rope_normal;
+	extern uint32_t hk_addr__spritecard_rope_normal_cache;
+	extern uint32_t hk_addr__spritecard_trail;
+	extern uint32_t hk_addr__rope_draw_render_cache;
+	extern uint32_t hk_addr__spritecard_render;
 
 	// - shaderapidx9
 	extern uint32_t nop_addr__cshadermgr_set_pixel_shader;
+	extern uint32_t hk_addr__mesh_renderpass_pre_draw;
+	extern uint32_t hk_addr__mesh_renderpass_post_draw;
+	extern uint32_t hk_addr__mesh_renderpass_instances;
 
 	// - studiorender
+	extern uint32_t hk_addr__studio_software_process_mesh;
+	extern uint32_t hk_addr__studio_restore_mesh;
+	extern uint32_t hk_addr__studio_render_final;
+	extern uint32_t hk_addr__studio_draw_points;
 
 
 	// -------------------------------------------
